@@ -9,7 +9,8 @@ A Christmas question challenge built with React, Vite, Supabase Auth and Supabas
 - Create, edit and delete daily written or multiple-choice tasks
 - Schedule tasks from the current date through December 25, 2026
 - Participant daily task unlock, answer submission, progress and answer history
-- Admin response and participant-question inboxes
+- Admin response inbox and replies to participant questions
+- Participant question history with admin replies
 - Christmas countdown, gentle falling snowflakes and Christmas Day reveal
 - Responsive layout for desktop, tablet and mobile
 - Tasks, answers and participant questions persist in Supabase
@@ -38,7 +39,11 @@ The production files are generated in `dist/`.
 
 The database schema and row-level security policies are in `supabase/schema.sql`. Run that file in the Supabase SQL Editor if the schema has not already been applied.
 
+For an existing database, run `supabase/add-question-replies.sql` to add reply fields to the questions table before deploying the reply feature.
+
 Create the participant and admin accounts manually in Supabase **Authentication → Users**, then disable public signups. New profiles are assigned the `participant` role by the database trigger. Run `supabase/promote-admin.sql` in the SQL Editor to promote the admin profile; replace its email in both places if your admin account uses a different address.
+
+Account passwords are managed in Supabase Auth and are not stored in this repository. Change the participant password from the Auth user-management dashboard.
 
 Set these values in `.env.local` for local development. `.env.local` is ignored by Git.
 
@@ -69,7 +74,9 @@ christmas-charisma-challenge/
 ├── vite.config.js
 ├── README.md
 ├── supabase/
-│   └── schema.sql
+│   ├── schema.sql
+│   ├── add-question-replies.sql
+│   └── promote-admin.sql
 └── src/
     ├── App.jsx
     ├── main.jsx

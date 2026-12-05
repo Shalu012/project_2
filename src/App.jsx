@@ -2,12 +2,12 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   Snowflake, Sparkles, LockKeyhole, LogOut, Plus, Trash2, CheckCircle2,
   Gift, Clock3, Send, Heart, CalendarDays, Eye, EyeOff, WandSparkles,
-  Pencil, Users, MessageCircleHeart, PartyPopper, RotateCcw
+  Pencil, Users, MessageCircleHeart, PartyPopper, RotateCcw, ChevronDown
 } from "lucide-react";
 import { supabase } from "./supabase";
 
 const CHRISTMAS = "2026-12-25";
-const PARTICIPANT_NAME = "Likitha";
+const PARTICIPANT_NAME = "Likhitha";
 const todayInIndia = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 const dateLabel = (value) => new Date(`${value}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const daysUntilChristmas = () => Math.max(0, Math.ceil((new Date(`${CHRISTMAS}T00:00:00+05:30`) - new Date()) / 86400000));
@@ -37,6 +37,8 @@ function App() {
   const [tasks, setTasks] = useState([]);
   const [answers, setAnswers] = useState([]);
   const [questions, setQuestions] = useState([]);
+  const [replyDrafts, setReplyDrafts] = useState({});
+  const [questionsExpanded, setQuestionsExpanded] = useState(true);
   const [user, setUser] = useState(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [role, setRole] = useState("participant");
@@ -95,6 +97,19 @@ function App() {
     }
     let active = true;
 
+    async function refreshQuestions() {
+      const { data, error: questionError } = await supabase
+        .from("questions")
+        .select("id, participant_id, question, reply, replied_at, submitted_at, profiles!questions_participant_id_fkey(display_name)")
+        .order("submitted_at", { ascending: false });
+      if (questionError) throw questionError;
+      if (!active) return;
+      setQuestions(data.map(item => ({
+        ...item,
+        participant: PARTICIPANT_NAME
+      })));
+    }
+
     async function loadData() {
       setDataLoading(true);
       const { data: taskRows, error: taskError } = await supabase
@@ -103,14 +118,10 @@ function App() {
         .order("task_date", { ascending: true });
       if (taskError) throw taskError;
 
-      const [answerResult, questionResult] = await Promise.all([
-        supabase.from("answers")
-          .select("id, task_id, participant_id, answer, submitted_at, profiles!answers_participant_id_fkey(display_name)"),
-        supabase.from("questions")
-          .select("id, participant_id, question, submitted_at, profiles!questions_participant_id_fkey(display_name)")
-      ]);
+      const answerResult = await supabase.from("answers")
+        .select("id, task_id, participant_id, answer, submitted_at, profiles!answers_participant_id_fkey(display_name)");
       if (answerResult.error) throw answerResult.error;
-      if (questionResult.error) throw questionResult.error;
+      await refreshQuestions();
 
       const taskById = new Map(taskRows.map(task => [task.id, task]));
       if (!active) return;
@@ -121,21 +132,29 @@ function App() {
         task_date: taskById.get(item.task_id)?.task_date ?? "",
         participant: PARTICIPANT_NAME
       })));
-      setQuestions(questionResult.data.map(item => ({
-        ...item,
-        participant: PARTICIPANT_NAME
-      })));
     }
 
     loadData()
       .catch(loadError => { if (active) setError(`Could not load Supabase data: ${loadError.message}`); })
       .finally(() => { if (active) setDataLoading(false); });
-    return () => { active = false; };
+    const refreshTimer = window.setInterval(() => {
+      refreshQuestions().catch(loadError => { if (active) setError(`Could not refresh questions: ${loadError.message}`); });
+    }, 15000);
+    const handleFocus = () => {
+      refreshQuestions().catch(loadError => { if (active) setError(`Could not refresh questions: ${loadError.message}`); });
+    };
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      active = false;
+      window.clearInterval(refreshTimer);
+      window.removeEventListener("focus", handleFocus);
+    };
   }, [user?.id]);
 
   const today = todayInIndia();
   const isAdmin = user?.role === "admin";
   const myAnswers = useMemo(() => answers.filter(item => item.participant_id === user?.id), [answers, user?.id]);
+  const myQuestions = useMemo(() => questions.filter(item => item.participant_id === user?.id), [questions, user?.id]);
   const completedIds = new Set(myAnswers.map(item => item.task_id));
   const availableTasks = tasks.filter(task => task.task_date <= today).sort((a, b) => a.task_date.localeCompare(b.task_date));
   const todaysTask = availableTasks.find(task => task.task_date === today && !completedIds.has(task.id));
@@ -214,7 +233,7 @@ function App() {
     const { data, error: submitError } = await supabase.from("questions").insert({
       participant_id: user.id,
       question: value
-    }).select("id, participant_id, question, submitted_at").single();
+    }).select("id, participant_id, question, reply, replied_at, submitted_at").single();
     if (submitError) {
       setError(`Could not send your question: ${submitError.message}`);
       return;
@@ -222,6 +241,21 @@ function App() {
     setQuestions(prev => [...prev, { ...data, participant: user.name }]);
     setQuestion("");
     setNotice("Your question has been sent to Secret Santa.");
+  }
+  async function saveQuestionReply(event, questionId) {
+    event.preventDefault();
+    const currentQuestion = questions.find(item => item.id === questionId);
+    const value = (replyDrafts[questionId] ?? currentQuestion?.reply ?? "").trim();
+    if (!value) return setError("Write a reply before saving it.");
+    const { data, error: replyError } = await supabase
+      .from("questions")
+      .update({ reply: value, replied_at: new Date().toISOString() })
+      .eq("id", questionId)
+      .select("id, participant_id, question, reply, replied_at, submitted_at")
+      .single();
+    if (replyError) return setError(`Could not save your reply: ${replyError.message}`);
+    setQuestions(prev => prev.map(item => item.id === questionId ? { ...item, ...data } : item));
+    setNotice("Your reply has been sent to Likhitha.");
   }
   function resetDraft() {
     setDraft({ title: "", prompt: "", task_date: todayInIndia(), task_type: "text", options: ["", "", "", ""] });
@@ -300,7 +334,7 @@ function App() {
     <h1>A little mystery,<br /><em>just for you.</em></h1>
     <p className="muted">One thoughtful question. One tiny adventure. A new surprise every day until Christmas.</p>
     <div className="role-switch" aria-label="Choose login role">
-      <button className={role === "participant" ? "active" : ""} onClick={() => { setRole("participant"); setError(""); }}>Likitha</button>
+      <button className={role === "participant" ? "active" : ""} onClick={() => { setRole("participant"); setError(""); }}>Likhitha</button>
       <button className={role === "admin" ? "active" : ""} onClick={() => { setRole("admin"); setError(""); }}>Admin / Secret Santa</button>
     </div>
     <form onSubmit={signIn} className="stack">
@@ -334,22 +368,25 @@ function App() {
           <div className="task-list">{tasks.map(task => <article className="task-row" key={task.id}><div className="date-tile"><b>{new Date(`${task.task_date}T12:00:00`).getDate()}</b><span>{new Date(`${task.task_date}T12:00:00`).toLocaleDateString("en", { month: "short" })}</span></div><div className="task-info"><strong>{task.title}</strong><p>{task.task_type === "mcq" ? "Multiple choice" : "Written response"} · {dateLabel(task.task_date)}</p></div><span className={`status ${task.task_date <= today ? "live" : "queued"}`}>{task.task_date <= today ? "Unlocked" : "Scheduled"}</span><button className="tiny-btn" onClick={() => editTask(task)} title="Edit task"><Pencil size={14} /></button><button className="tiny-btn danger" onClick={() => deleteTask(task.id)} title="Delete task"><Trash2 size={15} /></button></article>)}{!tasks.length && <div className="empty">Your first little surprise is waiting to be created.</div>}</div>
           <button className="reset-link" onClick={clearDemoData}><RotateCcw size={13} /> Reset all challenge data</button>
         </div>
-        <div className="panel admin-stats"><div className="stat"><Users size={18} /><span>LIKITHA</span><strong>{PARTICIPANT_NAME}</strong></div><div className="stat"><Gift size={18} /><span>TASKS CREATED</span><strong>{tasks.length}</strong></div><div className="stat"><MessageCircleHeart size={18} /><span>ANSWERS RECEIVED</span><strong>{answers.length}</strong></div></div>
-        <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Likitha's responses</h2></div><span className="count-pill">{answers.length} received</span></div>
-          {answers.length ? [...answers].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.title}</strong><span>{dateLabel(item.task_date)}</span></div><p>{item.answer}</p></article>) : <div className="empty">Likitha's answers will appear here after she completes a task. Keep the surprises coming. ✨</div>}
+        <div className="panel admin-stats"><div className="stat"><Users size={18} /><span>LIKHITHA</span><strong>{PARTICIPANT_NAME}</strong></div><div className="stat"><Gift size={18} /><span>TASKS CREATED</span><strong>{tasks.length}</strong></div><div className="stat"><MessageCircleHeart size={18} /><span>ANSWERS RECEIVED</span><strong>{answers.length}</strong></div></div>
+        <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Likhitha's responses</h2></div><span className="count-pill">{answers.length} received</span></div>
+          {answers.length ? [...answers].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.title}</strong><span>{dateLabel(item.task_date)}</span></div><p>{item.answer}</p></article>) : <div className="empty">Likhitha's answers will appear here after she completes a task. Keep the surprises coming. ✨</div>}
         </div>
-        <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">A NOTE FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Questions for you</h2></div><span className="count-pill">{questions.length} received</span></div>
-          {questions.length ? [...questions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.participant}</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></div><p>{item.question}</p></article>) : <div className="empty">Questions Likitha sends you will appear here.</div>}
+        <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">A NOTE FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Questions for you</h2></div><button className="queue-toggle" type="button" aria-expanded={questionsExpanded} aria-controls="question-queue" onClick={() => setQuestionsExpanded(value => !value)}><span>{questions.length} received</span><ChevronDown className={questionsExpanded ? "expanded" : ""} size={16} /></button></div>
+          {questionsExpanded && <div className="question-queue" id="question-queue">{questions.length ? [...questions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="question-entry" key={item.id}><div className="response-head"><strong>{item.participant}</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></div><p>{item.question}</p><form className="reply-form" onSubmit={event => saveQuestionReply(event, item.id)}><label htmlFor={`reply-${item.id}`}>Your reply<textarea id={`reply-${item.id}`} rows="2" value={replyDrafts[item.id] ?? item.reply ?? ""} onChange={event => setReplyDrafts(prev => ({ ...prev, [item.id]: event.target.value }))} placeholder="Write a reply to Likhitha…" required /></label><button className="secondary" type="submit" disabled={!(replyDrafts[item.id] ?? item.reply ?? "").trim()}><Send size={14} />{item.reply ? "Update reply" : "Send reply"}</button></form></article>) : <div className="empty">Questions Likhitha sends you will appear here.</div>}</div>}
         </div>
       </section> : <section className="participant-layout">
         <div className="progress-card"><div className="progress-top"><span>YOUR CHRISTMAS JOURNEY</span><strong>{myAnswers.length} / {tasks.length}</strong></div><div className="progress-track"><i style={{ width: `${Math.min(100, progress)}%` }} /></div><div className="progress-bottom"><span><CheckCircle2 size={13} /> Little moments collected</span><span>{progress}% complete</span></div></div>
         {todaysTask ? <div className="daily-card"><div className="daily-top"><span className="eyebrow"><Sparkles size={14} /> YOUR SURPRISE FOR TODAY</span><span className="date-chip"><CalendarDays size={13} />{dateLabel(today)}</span></div><div className="daily-content"><div className="daily-ornament">✦</div><h2>{todaysTask.title}</h2><p className="question">{todaysTask.prompt}</p><form onSubmit={submitAnswer} className="answer-form">{todaysTask.task_type === "mcq" ? <div className="choice-list">{todaysTask.options.map((option, index) => <label className={`choice ${selected === option ? "chosen" : ""}`} key={`${option}-${index}`}><input type="radio" name="choice" value={option} checked={selected === option} onChange={() => setSelected(option)} /><span className="choice-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span></label>)}</div> : <textarea rows="5" value={answer} onChange={e => setAnswer(e.target.value)} placeholder="No rush. We'd love to hear your answer…" />}<button className="primary submit" type="submit" disabled={!(todaysTask.task_type === "mcq" ? selected : answer.trim())}>Send my answer <Send size={15} /></button></form><p className="privacy-note"><LockKeyhole size={12} /> Your answer is stored securely with your account.</p></div></div> : <div className="waiting-card"><div className="gift-glow"><Gift size={34} /></div><h2>{completedIds.size >= availableTasks.length && availableTasks.length ? "Today's little moment is complete." : "The next little surprise is on its way."}</h2><p>{completedIds.size >= availableTasks.length && availableTasks.length ? "You've collected every available moment. Keep an eye out for the next one." : "You've done today's part. Come back tomorrow to unwrap another question."}</p>{nextTask && <span className="next-date"><Clock3 size={14} /> Next surprise · {dateLabel(nextTask.task_date)}</span>}</div>}
         <div className="history"><div className="section-heading"><div><span className="eyebrow">LITTLE MOMENTS, KEPT</span><h2>Your journey so far</h2></div><Heart size={20} /></div>{myAnswers.length ? [...myAnswers].sort((a, b) => b.task_date.localeCompare(a.task_date)).map(item => <article className="history-item" key={item.id}><div className="history-check"><CheckCircle2 size={17} /></div><div><strong>{item.title}</strong><p>{item.answer}</p><span>{dateLabel(item.task_date)}</span></div></article>) : <p className="muted">Your story starts with the first answer.</p>}</div>
         <div className="panel ask-panel"><div className="panel-heading"><div><span className="eyebrow">YOUR TURN TO ASK</span><h2>Curious about me?</h2></div><div className="round-icon"><MessageCircleHeart size={19} /></div></div><p className="muted">Is there something you'd like to know about me? Send your question to Secret Santa.</p><form className="stack" onSubmit={submitQuestion}><label>Your question<textarea rows="3" value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask me anything…" required /></label><button className="primary" type="submit" disabled={!question.trim()}><Send size={15} /> Send a question</button></form></div>
+        <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">YOUR QUESTIONS</span><h2>Questions & replies</h2></div><span className="count-pill">{myQuestions.length} sent</span></div>
+          {myQuestions.length ? [...myQuestions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response participant-question" key={item.id}><div className="response-head"><strong>Your question</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></div><p>{item.question}</p>{item.reply ? <div className="reply-note"><span className="eyebrow">REPLY FROM SECRET SANTA</span><p>{item.reply}</p>{item.replied_at && <span className="reply-date">{new Date(item.replied_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>}</div> : <p className="reply-pending">Waiting for Secret Santa's reply.</p>}</article>) : <div className="empty">Your questions and replies will appear here.</div>}
+        </div>
       </section>}
       <footer className="app-footer"><span>MADE WITH A LITTLE CHRISTMAS MAGIC</span><span>✦ &nbsp; UNTIL DECEMBER 25 &nbsp; ✦</span></footer>
     </main>
-    {today >= CHRISTMAS && <div className="reveal-overlay"><div className="reveal-card"><div className="reveal-stars">✦　✧　✦</div><PartyPopper size={38} /><span className="eyebrow">THE FINAL CHRISTMAS SURPRISE</span><h1>Merry Christmas,<br /><em>Likitha.</em></h1><p>Every little question was a way to know you a little better. And now, the mystery has a face…</p><div className="reveal-signoff">Your Secret Santa 🎄</div><div className="reveal-stars">✧　✦　✧</div></div></div>}
+    {today >= CHRISTMAS && <div className="reveal-overlay"><div className="reveal-card"><div className="reveal-stars">✦　✧　✦</div><PartyPopper size={38} /><span className="eyebrow">THE FINAL CHRISTMAS SURPRISE</span><h1>Merry Christmas,<br /><em>Likhitha.</em></h1><p>Every little question was a way to know you a little better. And now, the mystery has a face…</p><div className="reveal-signoff">Your Secret Santa 🎄</div><div className="reveal-stars">✧　✦　✧</div></div></div>}
   </div></>;
 }
 export default App;

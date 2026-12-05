@@ -64,6 +64,8 @@ create table if not exists public.questions (
   id uuid primary key default gen_random_uuid(),
   participant_id uuid not null references public.profiles (id) on delete cascade,
   question text not null check (length(btrim(question)) > 0),
+  reply text,
+  replied_at timestamptz,
   submitted_at timestamptz not null default now()
 );
 
