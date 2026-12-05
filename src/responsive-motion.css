@@ -80,6 +80,28 @@
   padding-top: 14px;
 }
 
+.response-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.response-head > strong {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.response-head > span {
+  flex-shrink: 0;
+}
+
+.response-delete {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+}
+
 .reply-form {
   display: grid;
   justify-items: start;

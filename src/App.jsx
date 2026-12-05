@@ -110,6 +110,21 @@ function App() {
       })));
     }
 
+    async function refreshAnswers() {
+      const { data, error: answerError } = await supabase
+        .from("answers")
+        .select("id, task_id, participant_id, answer, submitted_at, tasks!answers_task_id_fkey(title, task_date), profiles!answers_participant_id_fkey(display_name)")
+        .order("submitted_at", { ascending: false });
+      if (answerError) throw answerError;
+      if (!active) return;
+      setAnswers(data.map(item => ({
+        ...item,
+        title: item.tasks?.title ?? "Deleted task",
+        task_date: item.tasks?.task_date ?? "",
+        participant: PARTICIPANT_NAME
+      })));
+    }
+
     async function loadData() {
       setDataLoading(true);
       const { data: taskRows, error: taskError } = await supabase
@@ -138,10 +153,12 @@ function App() {
       .catch(loadError => { if (active) setError(`Could not load Supabase data: ${loadError.message}`); })
       .finally(() => { if (active) setDataLoading(false); });
     const refreshTimer = window.setInterval(() => {
-      refreshQuestions().catch(loadError => { if (active) setError(`Could not refresh questions: ${loadError.message}`); });
+      Promise.all([refreshQuestions(), refreshAnswers()])
+        .catch(loadError => { if (active) setError(`Could not refresh submissions: ${loadError.message}`); });
     }, 15000);
     const handleFocus = () => {
-      refreshQuestions().catch(loadError => { if (active) setError(`Could not refresh questions: ${loadError.message}`); });
+      Promise.all([refreshQuestions(), refreshAnswers()])
+        .catch(loadError => { if (active) setError(`Could not refresh submissions: ${loadError.message}`); });
     };
     window.addEventListener("focus", handleFocus);
     return () => {
@@ -257,6 +274,21 @@ function App() {
     setQuestions(prev => prev.map(item => item.id === questionId ? { ...item, ...data } : item));
     setNotice("Your reply has been sent to Likhitha.");
   }
+  async function deleteAnswer(answerId) {
+    if (!window.confirm("Delete this answer? It will also disappear from Likhitha's dashboard.")) return;
+    const { error: deleteError } = await supabase.from("answers").delete().eq("id", answerId);
+    if (deleteError) return setError(`Could not delete the answer: ${deleteError.message}`);
+    setAnswers(prev => prev.filter(item => item.id !== answerId));
+    setNotice("The answer has been deleted.");
+  }
+  async function deleteQuestion(questionId) {
+    if (!window.confirm("Delete this question and its reply? It will also disappear from Likhitha's dashboard.")) return;
+    const { error: deleteError } = await supabase.from("questions").delete().eq("id", questionId);
+    if (deleteError) return setError(`Could not delete the question: ${deleteError.message}`);
+    setQuestions(prev => prev.filter(item => item.id !== questionId));
+    setReplyDrafts(prev => Object.fromEntries(Object.entries(prev).filter(([id]) => id !== questionId)));
+    setNotice("The question has been deleted.");
+  }
   function resetDraft() {
     setDraft({ title: "", prompt: "", task_date: todayInIndia(), task_type: "text", options: ["", "", "", ""] });
     setEditing(null);
@@ -370,10 +402,10 @@ function App() {
         </div>
         <div className="panel admin-stats"><div className="stat"><Users size={18} /><span>LIKHITHA</span><strong>{PARTICIPANT_NAME}</strong></div><div className="stat"><Gift size={18} /><span>TASKS CREATED</span><strong>{tasks.length}</strong></div><div className="stat"><MessageCircleHeart size={18} /><span>ANSWERS RECEIVED</span><strong>{answers.length}</strong></div></div>
         <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Likhitha's responses</h2></div><span className="count-pill">{answers.length} received</span></div>
-          {answers.length ? [...answers].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.title}</strong><span>{dateLabel(item.task_date)}</span></div><p>{item.answer}</p></article>) : <div className="empty">Likhitha's answers will appear here after she completes a task. Keep the surprises coming. ✨</div>}
+          {answers.length ? [...answers].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.title}</strong><span>{dateLabel(item.task_date)}</span><button className="tiny-btn danger response-delete" type="button" title="Delete answer" aria-label={`Delete answer for ${item.title}`} onClick={() => deleteAnswer(item.id)}><Trash2 size={14} /></button></div><p>{item.answer}</p></article>) : <div className="empty">Likhitha's answers will appear here after she completes a task. Keep the surprises coming. ✨</div>}
         </div>
         <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">A NOTE FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Questions for you</h2></div><button className="queue-toggle" type="button" aria-expanded={questionsExpanded} aria-controls="question-queue" onClick={() => setQuestionsExpanded(value => !value)}><span>{questions.length} received</span><ChevronDown className={questionsExpanded ? "expanded" : ""} size={16} /></button></div>
-          {questionsExpanded && <div className="question-queue" id="question-queue">{questions.length ? [...questions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="question-entry" key={item.id}><div className="response-head"><strong>{item.participant}</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></div><p>{item.question}</p><form className="reply-form" onSubmit={event => saveQuestionReply(event, item.id)}><label htmlFor={`reply-${item.id}`}>Your reply<textarea id={`reply-${item.id}`} rows="2" value={replyDrafts[item.id] ?? item.reply ?? ""} onChange={event => setReplyDrafts(prev => ({ ...prev, [item.id]: event.target.value }))} placeholder="Write a reply to Likhitha…" required /></label><button className="secondary" type="submit" disabled={!(replyDrafts[item.id] ?? item.reply ?? "").trim()}><Send size={14} />{item.reply ? "Update reply" : "Send reply"}</button></form></article>) : <div className="empty">Questions Likhitha sends you will appear here.</div>}</div>}
+          {questionsExpanded && <div className="question-queue" id="question-queue">{questions.length ? [...questions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="question-entry" key={item.id}><div className="response-head"><strong>{item.participant}</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span><button className="tiny-btn danger response-delete" type="button" title="Delete question" aria-label="Delete question" onClick={() => deleteQuestion(item.id)}><Trash2 size={14} /></button></div><p>{item.question}</p><form className="reply-form" onSubmit={event => saveQuestionReply(event, item.id)}><label htmlFor={`reply-${item.id}`}>Your reply<textarea id={`reply-${item.id}`} rows="2" value={replyDrafts[item.id] ?? item.reply ?? ""} onChange={event => setReplyDrafts(prev => ({ ...prev, [item.id]: event.target.value }))} placeholder="Write a reply to Likhitha…" required /></label><button className="secondary" type="submit" disabled={!(replyDrafts[item.id] ?? item.reply ?? "").trim()}><Send size={14} />{item.reply ? "Update reply" : "Send reply"}</button></form></article>) : <div className="empty">Questions Likhitha sends you will appear here.</div>}</div>}
         </div>
       </section> : <section className="participant-layout">
         <div className="progress-card"><div className="progress-top"><span>YOUR CHRISTMAS JOURNEY</span><strong>{myAnswers.length} / {tasks.length}</strong></div><div className="progress-track"><i style={{ width: `${Math.min(100, progress)}%` }} /></div><div className="progress-bottom"><span><CheckCircle2 size={13} /> Little moments collected</span><span>{progress}% complete</span></div></div>
