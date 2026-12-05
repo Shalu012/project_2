@@ -1,0 +1,85 @@
+# Christmas Charisma Challenge
+
+A Christmas question challenge built with React, Vite, Supabase Auth and Supabase Postgres.
+
+## Features
+
+- Separate Admin / Secret Santa and Participant experiences
+- Supabase email/password authentication with profile-based roles
+- Create, edit and delete daily written or multiple-choice tasks
+- Schedule tasks from the current date through December 25, 2026
+- Participant daily task unlock, answer submission, progress and answer history
+- Admin response and participant-question inboxes
+- Christmas countdown, gentle falling snowflakes and Christmas Day reveal
+- Responsive layout for desktop, tablet and mobile
+- Tasks, answers and participant questions persist in Supabase
+
+## Run locally
+
+Requirements: Node.js 18+ and npm.
+
+```bash
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite.
+
+To create a production build:
+
+```bash
+npm run build
+npm run preview
+```
+
+The production files are generated in `dist/`.
+
+## Supabase setup
+
+The database schema and row-level security policies are in `supabase/schema.sql`. Run that file in the Supabase SQL Editor if the schema has not already been applied.
+
+Create the participant and admin accounts manually in Supabase **Authentication → Users**, then disable public signups. New profiles are assigned the `participant` role by the database trigger. Run `supabase/promote-admin.sql` in the SQL Editor to promote the admin profile; replace its email in both places if your admin account uses a different address.
+
+Set these values in `.env.local` for local development. `.env.local` is ignored by Git.
+
+```env
+VITE_SUPABASE_URL=https://your-project.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=your-supabase-publishable-key
+```
+
+The frontend uses the publishable key with Supabase RLS. Never place a service-role key in the browser or commit it to Git. The admin can use **Reset all challenge data** to clear submissions and restore the three starter tasks.
+
+The app expects UUID task IDs from Supabase. Data previously saved in this browser's localStorage is not automatically migrated.
+
+## Deploy to Vercel
+
+1. Create a GitHub repository and push this project.
+2. In Vercel, choose **Add New → Project** and import the repository.
+3. Vercel should detect Vite automatically. Use:
+   - Build command: `npm run build`
+   - Output directory: `dist`
+4. Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` in the Vercel project environment variables, then deploy.
+
+## Project structure
+
+```text
+christmas-charisma-challenge/
+├── index.html
+├── package.json
+├── vite.config.js
+├── README.md
+├── supabase/
+│   └── schema.sql
+└── src/
+    ├── App.jsx
+    ├── main.jsx
+    ├── supabase.js
+    └── styles.css
+```
+
+## Customize
+
+- Set account display names in Supabase Auth user metadata or `public.profiles`.
+- Change the Christmas date in `CHRISTMAS`.
+- Edit the starter questions in `starterTasks`.
+- Update the visual theme in `src/styles.css`.

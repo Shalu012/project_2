@@ -1,0 +1,162 @@
+.atmosphere {
+  position: fixed;
+  z-index: 0;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.snowfall {
+  z-index: 1;
+}
+
+.snowfall i {
+  position: absolute;
+  top: -8vh;
+  color: #f7f5eb;
+  font-style: normal;
+  line-height: 1;
+  text-shadow: 0 0 8px #f7f5eb66;
+  animation: falling-snow linear infinite;
+  will-change: transform;
+}
+
+.main-content {
+  width: min(1080px, calc(100% - 48px));
+  margin-inline: auto;
+}
+
+.topbar {
+  padding-inline: max(calc((100% - 1080px) / 2), 24px);
+}
+
+.app-footer {
+  color: #b6c4b8;
+  font-size: 9px;
+  letter-spacing: .12em;
+  line-height: 1.6;
+  margin-top: 18px;
+  padding: 8px 0 max(32px, env(safe-area-inset-bottom, 0px));
+}
+
+.participant-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 38px;
+}
+
+.participant-layout > * {
+  width: 100%;
+  margin-block: 0;
+}
+
+@keyframes falling-snow {
+  from { transform: translate3d(0, -8vh, 0) rotate(0deg); }
+  to { transform: translate3d(var(--snow-drift), 112vh, 0) rotate(360deg); }
+}
+
+@media (max-width: 640px) {
+  .topbar {
+    align-items: center;
+    gap: 12px;
+    padding-inline: 24px;
+  }
+
+  .top-actions {
+    gap: 8px;
+  }
+
+  .top-actions .signed {
+    display: none;
+  }
+
+  .user-chip {
+    max-width: 112px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .main-content {
+    width: calc(100% - 48px);
+  }
+
+  .hero {
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 20px;
+  }
+
+  .countdown {
+    max-width: 100%;
+  }
+
+  .auth-shell {
+    padding: 24px 14px;
+  }
+
+  .auth-card {
+    padding: 30px 22px 24px;
+  }
+
+  .role-switch button {
+    min-height: 44px;
+    padding-inline: 8px;
+  }
+
+  .participant-layout {
+    gap: 30px;
+  }
+
+  .progress-bottom,
+  .daily-top,
+  .form-actions {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .admin-layout {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .admin-layout > .panel {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .admin-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .stat strong,
+  .task-info {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .task-row {
+    grid-template-columns: 38px minmax(0, 1fr) 32px 32px;
+    gap: 8px;
+  }
+
+  .task-row .status {
+    display: none;
+  }
+
+  .app-footer {
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px 18px;
+    text-align: center;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .snowfall i {
+    animation: none;
+    opacity: .08 !important;
+  }
+}
