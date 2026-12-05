@@ -7,7 +7,7 @@ import {
 import { supabase } from "./supabase";
 
 const CHRISTMAS = "2026-12-25";
-const PARTICIPANT_NAME = "Laxmi Nikitha";
+const PARTICIPANT_NAME = "Likitha";
 const todayInIndia = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 const dateLabel = (value) => new Date(`${value}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
 const daysUntilChristmas = () => Math.max(0, Math.ceil((new Date(`${CHRISTMAS}T00:00:00+05:30`) - new Date()) / 86400000));
@@ -70,7 +70,7 @@ function App() {
         setUser(null);
         return;
       }
-      setUser({ id: session.user.id, name: profile.display_name, role: profile.role });
+      setUser({ id: session.user.id, name: profile.role === "participant" ? PARTICIPANT_NAME : profile.display_name, role: profile.role });
     }
 
     supabase.auth.getSession().then(({ data, error: sessionError }) => {
@@ -119,11 +119,11 @@ function App() {
         ...item,
         title: taskById.get(item.task_id)?.title ?? "Deleted task",
         task_date: taskById.get(item.task_id)?.task_date ?? "",
-        participant: item.profiles?.display_name ?? PARTICIPANT_NAME
+        participant: PARTICIPANT_NAME
       })));
       setQuestions(questionResult.data.map(item => ({
         ...item,
-        participant: item.profiles?.display_name ?? PARTICIPANT_NAME
+        participant: PARTICIPANT_NAME
       })));
     }
 
@@ -170,7 +170,7 @@ function App() {
       await supabase.auth.signOut();
       return;
     }
-    setUser({ id: data.user.id, name: profile.display_name, role: profile.role });
+    setUser({ id: data.user.id, name: profile.role === "participant" ? PARTICIPANT_NAME : profile.display_name, role: profile.role });
     setPassword("");
     setNotice("");
   }
@@ -300,7 +300,7 @@ function App() {
     <h1>A little mystery,<br /><em>just for you.</em></h1>
     <p className="muted">One thoughtful question. One tiny adventure. A new surprise every day until Christmas.</p>
     <div className="role-switch" aria-label="Choose login role">
-      <button className={role === "participant" ? "active" : ""} onClick={() => { setRole("participant"); setError(""); }}>Participant</button>
+      <button className={role === "participant" ? "active" : ""} onClick={() => { setRole("participant"); setError(""); }}>Likitha</button>
       <button className={role === "admin" ? "active" : ""} onClick={() => { setRole("admin"); setError(""); }}>Admin / Secret Santa</button>
     </div>
     <form onSubmit={signIn} className="stack">
@@ -334,12 +334,12 @@ function App() {
           <div className="task-list">{tasks.map(task => <article className="task-row" key={task.id}><div className="date-tile"><b>{new Date(`${task.task_date}T12:00:00`).getDate()}</b><span>{new Date(`${task.task_date}T12:00:00`).toLocaleDateString("en", { month: "short" })}</span></div><div className="task-info"><strong>{task.title}</strong><p>{task.task_type === "mcq" ? "Multiple choice" : "Written response"} · {dateLabel(task.task_date)}</p></div><span className={`status ${task.task_date <= today ? "live" : "queued"}`}>{task.task_date <= today ? "Unlocked" : "Scheduled"}</span><button className="tiny-btn" onClick={() => editTask(task)} title="Edit task"><Pencil size={14} /></button><button className="tiny-btn danger" onClick={() => deleteTask(task.id)} title="Delete task"><Trash2 size={15} /></button></article>)}{!tasks.length && <div className="empty">Your first little surprise is waiting to be created.</div>}</div>
           <button className="reset-link" onClick={clearDemoData}><RotateCcw size={13} /> Reset all challenge data</button>
         </div>
-        <div className="panel admin-stats"><div className="stat"><Users size={18} /><span>PARTICIPANT</span><strong>{PARTICIPANT_NAME}</strong></div><div className="stat"><Gift size={18} /><span>TASKS CREATED</span><strong>{tasks.length}</strong></div><div className="stat"><MessageCircleHeart size={18} /><span>ANSWERS RECEIVED</span><strong>{answers.length}</strong></div></div>
-        <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Her responses</h2></div><span className="count-pill">{answers.length} received</span></div>
-          {answers.length ? [...answers].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.title}</strong><span>{dateLabel(item.task_date)}</span></div><p>{item.answer}</p></article>) : <div className="empty">Her answers will appear here after she completes a task. Keep the surprises coming. ✨</div>}
+        <div className="panel admin-stats"><div className="stat"><Users size={18} /><span>LIKITHA</span><strong>{PARTICIPANT_NAME}</strong></div><div className="stat"><Gift size={18} /><span>TASKS CREATED</span><strong>{tasks.length}</strong></div><div className="stat"><MessageCircleHeart size={18} /><span>ANSWERS RECEIVED</span><strong>{answers.length}</strong></div></div>
+        <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Likitha's responses</h2></div><span className="count-pill">{answers.length} received</span></div>
+          {answers.length ? [...answers].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.title}</strong><span>{dateLabel(item.task_date)}</span></div><p>{item.answer}</p></article>) : <div className="empty">Likitha's answers will appear here after she completes a task. Keep the surprises coming. ✨</div>}
         </div>
         <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">A NOTE FROM {PARTICIPANT_NAME.toUpperCase()}</span><h2>Questions for you</h2></div><span className="count-pill">{questions.length} received</span></div>
-          {questions.length ? [...questions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.participant}</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></div><p>{item.question}</p></article>) : <div className="empty">Questions Laxmi sends you will appear here.</div>}
+          {questions.length ? [...questions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response" key={item.id}><div className="response-head"><strong>{item.participant}</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></div><p>{item.question}</p></article>) : <div className="empty">Questions Likitha sends you will appear here.</div>}
         </div>
       </section> : <section className="participant-layout">
         <div className="progress-card"><div className="progress-top"><span>YOUR CHRISTMAS JOURNEY</span><strong>{myAnswers.length} / {tasks.length}</strong></div><div className="progress-track"><i style={{ width: `${Math.min(100, progress)}%` }} /></div><div className="progress-bottom"><span><CheckCircle2 size={13} /> Little moments collected</span><span>{progress}% complete</span></div></div>
@@ -349,7 +349,7 @@ function App() {
       </section>}
       <footer className="app-footer"><span>MADE WITH A LITTLE CHRISTMAS MAGIC</span><span>✦ &nbsp; UNTIL DECEMBER 25 &nbsp; ✦</span></footer>
     </main>
-    {today >= CHRISTMAS && <div className="reveal-overlay"><div className="reveal-card"><div className="reveal-stars">✦　✧　✦</div><PartyPopper size={38} /><span className="eyebrow">THE FINAL CHRISTMAS SURPRISE</span><h1>Merry Christmas,<br /><em>Laxmi Nikitha.</em></h1><p>Every little question was a way to know you a little better. And now, the mystery has a face…</p><div className="reveal-signoff">Your Secret Santa 🎄</div><div className="reveal-stars">✧　✦　✧</div></div></div>}
+    {today >= CHRISTMAS && <div className="reveal-overlay"><div className="reveal-card"><div className="reveal-stars">✦　✧　✦</div><PartyPopper size={38} /><span className="eyebrow">THE FINAL CHRISTMAS SURPRISE</span><h1>Merry Christmas,<br /><em>Likitha.</em></h1><p>Every little question was a way to know you a little better. And now, the mystery has a face…</p><div className="reveal-signoff">Your Secret Santa 🎄</div><div className="reveal-stars">✧　✦　✧</div></div></div>}
   </div></>;
 }
 export default App;

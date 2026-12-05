@@ -104,6 +104,27 @@
     padding-inline: 8px;
   }
 
+  input,
+  textarea,
+  select {
+    min-width: 0;
+    font-size: 16px;
+  }
+
+  .two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .two-col > label {
+    min-width: 0;
+  }
+
+  .two-col input,
+  .two-col select {
+    width: 100%;
+    max-width: 100%;
+  }
+
   .participant-layout {
     gap: 30px;
   }
