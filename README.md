@@ -11,6 +11,7 @@ A Christmas question challenge built with React, Vite, Supabase Auth and Supabas
 - Participant daily task unlock, answer submission, progress and answer history
 - Admin response inbox and replies to participant questions
 - Participant question history with admin replies
+- Disclosed participant login audit notifications for admins (latest five, real-time)
 - Christmas countdown, gentle falling snowflakes and Christmas Day reveal
 - Responsive layout for desktop, tablet and mobile
 - Tasks, answers and participant questions persist in Supabase
@@ -40,6 +41,8 @@ The production files are generated in `dist/`.
 The database schema and row-level security policies are in `supabase/schema.sql`. Run that file in the Supabase SQL Editor if the schema has not already been applied.
 
 For an existing database, run `supabase/add-question-replies.sql` to add reply fields to the questions table before deploying the reply feature.
+
+Run `supabase/add-login-logs.sql` in the SQL Editor to enable Likhitha's disclosed login notifications. The app records the server timestamp and coarse browser/OS category; it does not store a full user-agent string or device fingerprint. Only admins can read the logs.
 
 Create the participant and admin accounts manually in Supabase **Authentication → Users**, then disable public signups. New profiles are assigned the `participant` role by the database trigger. Run `supabase/promote-admin.sql` in the SQL Editor to promote the admin profile; replace its email in both places if your admin account uses a different address.
 
@@ -76,6 +79,7 @@ christmas-charisma-challenge/
 ├── supabase/
 │   ├── schema.sql
 │   ├── add-question-replies.sql
+│   ├── add-login-logs.sql
 │   └── promote-admin.sql
 └── src/
     ├── App.jsx
