@@ -5,4 +5,39 @@ footer {
     justify-content: center; /* Horizontal centering */
     align-items: center;     /* Vertical centering */
     flex-direction: column;  /* Stack items vertically if needed */
-}   
+}
+
+:root{color:#f4f2f8;background:#10172b}
+body{background:radial-gradient(ellipse at 12% 8%,#26345b 0,transparent 38%),radial-gradient(ellipse at 92% 70%,#452b50 0,transparent 34%),#10172b}
+.new-year-theme .auth-card,.new-year-theme .progress-card,.new-year-theme .panel,.new-year-theme .daily-card,.new-year-theme .waiting-card,.new-year-theme .history{background:linear-gradient(145deg,#202c4aef,#171d34f5);border-color:#bda66b45}
+.new-year-theme .topbar{background:#10172bcc}
+.new-year-theme .countdown{border-color:#d0b77780;background:radial-gradient(circle,#d0b7771c,transparent 70%)}
+.new-year-theme .countdown strong{color:#f4dfaa}
+.new-year-atmosphere i{position:absolute;top:-8vh;color:#f3d990;font-style:normal;line-height:1;text-shadow:0 0 10px #f3d99066;animation:falling-snow linear infinite;will-change:transform}
+.new-year-theme .new-year-note{position:relative;display:grid;justify-items:center;gap:12px;padding:30px 24px;text-align:center;background:linear-gradient(145deg,#263455,#342542);border:1px solid #d0b77780;border-radius:18px;box-shadow:0 18px 50px #0003}
+.new-year-theme .new-year-note>svg{color:#f3d990}
+.new-year-theme .new-year-note .eyebrow{justify-content:center}
+.new-year-theme .new-year-note h2{margin:0;color:#f4ead8;font:600 27px "Playfair Display",serif}
+.new-year-theme .new-year-note p{max-width:520px;margin:0;color:#d1d4e1;font-size:13px;line-height:1.8}
+.new-year-theme .new-year-note .reveal-signoff{margin:3px 0 0;font:italic 20px "Playfair Display",serif;color:#f3d990}
+.new-year-note-close{position:absolute;top:12px;right:12px;width:36px;height:36px;border:1px solid #ffffff35;border-radius:50%;background:#ffffff0d;color:#f4f2f8;font-size:23px;line-height:1}
+.new-year-note-close:hover{background:#ffffff20}
+.new-year-theme .progress-track i{background:linear-gradient(90deg,#b19b67,#f3d990)}
+.new-year-theme .daily-ornament,.new-year-theme .history-check,.new-year-theme .section-heading>svg{color:#f3d990}
+.new-year-theme .primary{border-color:#efdda9;background:linear-gradient(110deg,#f0d99c,#c6a55e)}
+.new-year-theme .hero-media{overflow:hidden;padding:0;background:#10172b;isolation:isolate;box-shadow:inset 0 0 22px 10px #10172b99}
+.new-year-theme .hero-media{width:240px;min-width:240px;height:180px}
+.new-year-theme .hero-media video{display:block;width:100%;height:100%;object-fit:cover;object-position:43% 45%}
+.new-year-theme .hero-media::after{position:absolute;inset:0;border-radius:50%;background:radial-gradient(circle,transparent 58%,#10172b88 100%);box-shadow:inset 0 0 18px 5px #10172b66;content:"";pointer-events:none}
+@media(max-width:760px){.new-year-theme .hero-media{width:176px;min-width:176px;height:132px}}
+@media(max-width:430px){.new-year-theme .hero-media{width:146px;min-width:146px;height:110px}}
+.sync-loader-overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:radial-gradient(ellipse at center,#182343 0,#0b1328 58%,#070d1d 100%);opacity:1;transition:opacity 350ms ease}
+.sync-loader-overlay.is-fading{opacity:0}
+.sync-loader-content{display:grid;justify-items:center;gap:18px}
+.sync-loader-media{width:min(72vw,260px);aspect-ratio:1;border:1px solid #d0b777;border-radius:50%;overflow:hidden;background:#0b1328;box-shadow:0 0 34px #d0b77722,inset 0 0 18px #0b132866}
+.sync-loader-media video{display:block;width:100%;height:100%;object-fit:cover}
+.sync-loader-content p{margin:0;color:#f0d99c;font:500 16px "DM Sans",sans-serif;letter-spacing:.03em}
+.hero-media-wrap{position:relative;display:grid;place-items:center;flex:none;width:280px;height:220px;overflow:visible}
+.hero-media-text{position:absolute;inset:0;z-index:2;width:100%;height:100%;overflow:visible;pointer-events:none;fill:#e5d19b;font:600 13px "DM Sans",sans-serif;letter-spacing:.18em}
+@media(max-width:760px){.hero-media-wrap{width:216px;height:172px}}
+@media(max-width:430px){.hero-media-wrap{width:186px;height:150px}}

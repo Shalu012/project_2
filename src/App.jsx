@@ -1,16 +1,24 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Snowflake, Sparkles, LockKeyhole, LogOut, Plus, Trash2, CheckCircle2,
+  Sparkles, LockKeyhole, LogOut, Plus, Trash2, CheckCircle2,
   Gift, Clock3, Send, Heart, CalendarDays, Eye, EyeOff, WandSparkles,
   Pencil, Users, MessageCircleHeart, PartyPopper, RotateCcw, ChevronDown, Bell
 } from "lucide-react";
 import { supabase } from "./supabase";
 
-const CHRISTMAS = "2026-12-25";
+const NEW_YEAR = "2027-01-01";
 const PARTICIPANT_NAME = "Likhitha";
+const SYNC_LOADER_STORAGE_KEY = "bond_sync_loader_shown_v1";
+const DEFAULT_MEDIA = "video_1.mp4";
+const MEDIA_STORAGE_KEY = "activeHeroMedia";
+const MEDIA_PRESETS = [
+  { file: DEFAULT_MEDIA, label: "Walk with Pets (Default)" },
+  { file: "video_2.mp4", label: "Upcoming daily option", disabled: true },
+  { file: "video_3.mp4", label: "Upcoming daily option", disabled: true }
+];
 const todayInIndia = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 const dateLabel = (value) => new Date(`${value}T12:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" });
-const daysUntilChristmas = () => Math.max(0, Math.ceil((new Date(`${CHRISTMAS}T00:00:00+05:30`) - new Date()) / 86400000));
+const localDateKey = date => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 const loginDateTime = value => new Intl.DateTimeFormat("en-IN", {
   day: "numeric", month: "short", year: "numeric",
   hour: "2-digit", minute: "2-digit", second: "2-digit",
@@ -37,13 +45,13 @@ function getLoginClientDetails() {
 }
 
 const starterTasks = [
-  { id: "starter-1", title: "A little trip down memory lane", prompt: "What is one childhood memory that still makes you smile?", task_date: "2026-12-05", task_type: "text", options: [] },
-  { id: "starter-2", title: "Your perfect kind of day", prompt: "If you had a completely free day, which would you choose?", task_date: "2026-12-06", task_type: "mcq", options: ["A cosy day at home", "A spontaneous little trip", "Exploring a new café or place", "A day with friends and family"] },
-  { id: "starter-3", title: "A song that feels like you", prompt: "Which kind of music do you reach for most often?", task_date: "2026-12-07", task_type: "mcq", options: ["Feel-good and upbeat", "Soft and calming", "A little bit of everything", "Depends on the mood"] }
+  { id: "starter-1", title: "A little trip down memory lane", prompt: "What is one moment from this year that still makes you smile?", task_date: "2026-12-26", task_type: "text", options: [] },
+  { id: "starter-2", title: "Your perfect kind of day", prompt: "If you had a completely free day, which would you choose?", task_date: "2026-12-27", task_type: "mcq", options: ["A cosy day at home", "A spontaneous little trip", "Exploring a new café or place", "A day with friends and family"] },
+  { id: "starter-3", title: "A wish for the year ahead", prompt: "What is one little thing you hope to make time for in the new year?", task_date: "2026-12-28", task_type: "text", options: [] }
 ];
 
 function Atmosphere() {
-  return <div className="atmosphere snowfall" aria-hidden="true">{Array.from({ length: 34 }, (_, index) =>
+  return <div className="atmosphere new-year-atmosphere" aria-hidden="true">{Array.from({ length: 34 }, (_, index) =>
     <i key={index} style={{
       left: `${(index * 37) % 100}%`,
       fontSize: `${8 + (index % 4) * 3}px`,
@@ -51,11 +59,19 @@ function Atmosphere() {
       animationDuration: `${13 + (index % 8) * 2}s`,
       opacity: .1 + (index % 4) * .035,
       "--snow-drift": `${((index % 5) - 2) * 18}px`
-    }}>❄</i>
+    }}>{index % 3 === 0 ? "✦" : index % 3 === 1 ? "✧" : "·"}</i>
   )}</div>;
 }
 function Brand() {
   return <div className="brand"><div className="brand-mark"><Gift size={20} /></div><div><span>THE LITTLE</span><strong>SWEET MYSTERY</strong></div></div>;
+}
+function SyncLoadingOverlay({ fading, onVideoError }) {
+  return <div className={`sync-loader-overlay${fading ? " is-fading" : ""}`} role="status" aria-label="Good bond syncing">
+    <div className="sync-loader-content">
+      <div className="sync-loader-media"><video src="/media/video_2.mp4" autoPlay loop muted playsInline onError={onVideoError} /></div>
+      <p>Good bond syncing…</p>
+    </div>
+  </div>;
 }
 function App() {
   const [tasks, setTasks] = useState([]);
@@ -63,6 +79,8 @@ function App() {
   const [questions, setQuestions] = useState([]);
   const [replyDrafts, setReplyDrafts] = useState({});
   const [questionsExpanded, setQuestionsExpanded] = useState(true);
+  const [showPreviousMoments, setShowPreviousMoments] = useState(false);
+  const [showPreviousQuestions, setShowPreviousQuestions] = useState(false);
   const [user, setUser] = useState(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [role, setRole] = useState("participant");
@@ -78,7 +96,70 @@ function App() {
   const [question, setQuestion] = useState("");
   const [selected, setSelected] = useState("");
   const [editing, setEditing] = useState(null);
+  const [showNewYearNote, setShowNewYearNote] = useState(true);
+  const [syncLoaderVisible, setSyncLoaderVisible] = useState(false);
+  const [syncLoaderFading, setSyncLoaderFading] = useState(false);
+  const syncLoaderStartedRef = useRef(false);
+  const syncLoaderMinimumElapsedRef = useRef(false);
+  const syncLoaderLoadCompleteRef = useRef(false);
+  const syncLoaderDismissedRef = useRef(false);
+  const syncLoaderMountedRef = useRef(false);
+  const [activeMedia, setActiveMedia] = useState(() => {
+    const savedMedia = window.localStorage.getItem(MEDIA_STORAGE_KEY);
+    return MEDIA_PRESETS.some(preset => preset.file === savedMedia && !preset.disabled) ? savedMedia : DEFAULT_MEDIA;
+  });
   const [draft, setDraft] = useState({ title: "", prompt: "", task_date: todayInIndia(), task_type: "text", options: ["", "", "", ""] });
+
+  function dismissSyncLoader(force = false) {
+    if (syncLoaderDismissedRef.current) return;
+    if (!force && !(syncLoaderMinimumElapsedRef.current && syncLoaderLoadCompleteRef.current)) return;
+    syncLoaderDismissedRef.current = true;
+    if (syncLoaderMountedRef.current) {
+      setSyncLoaderFading(true);
+      window.setTimeout(() => {
+        if (syncLoaderMountedRef.current) setSyncLoaderVisible(false);
+      }, 350);
+    }
+  }
+
+  useEffect(() => {
+    syncLoaderMountedRef.current = true;
+    return () => { syncLoaderMountedRef.current = false; };
+  }, []);
+
+  useEffect(() => {
+    if (!user?.id) return;
+    if (!dataLoading) {
+      if (syncLoaderStartedRef.current && !syncLoaderDismissedRef.current) {
+        syncLoaderLoadCompleteRef.current = true;
+        dismissSyncLoader();
+      }
+      return;
+    }
+    if (syncLoaderStartedRef.current) return;
+
+    syncLoaderStartedRef.current = true;
+    if (window.sessionStorage.getItem(SYNC_LOADER_STORAGE_KEY) === "1") {
+      syncLoaderDismissedRef.current = true;
+      return;
+    }
+    window.sessionStorage.setItem(SYNC_LOADER_STORAGE_KEY, "1");
+    syncLoaderMinimumElapsedRef.current = false;
+    syncLoaderLoadCompleteRef.current = false;
+    syncLoaderDismissedRef.current = false;
+    setSyncLoaderFading(false);
+    setSyncLoaderVisible(true);
+
+    window.setTimeout(() => {
+      syncLoaderMinimumElapsedRef.current = true;
+      dismissSyncLoader();
+    }, 5500);
+    window.setTimeout(() => dismissSyncLoader(true), 6100);
+  }, [user?.id, dataLoading]);
+
+  useEffect(() => {
+    window.localStorage.setItem(MEDIA_STORAGE_KEY, activeMedia);
+  }, [activeMedia]);
 
   useEffect(() => {
     let active = true;
@@ -252,6 +333,33 @@ function App() {
 
   const myAnswers = useMemo(() => answers.filter(item => item.participant_id === user?.id), [answers, user?.id]);
   const myQuestions = useMemo(() => questions.filter(item => item.participant_id === user?.id), [questions, user?.id]);
+  const localToday = localDateKey(new Date());
+  const todayAnswers = myAnswers.filter(item => item.task_date === localToday).sort((a, b) => b.task_date.localeCompare(a.task_date));
+  const previousAnswers = myAnswers.filter(item => item.task_date !== localToday).sort((a, b) => b.task_date.localeCompare(a.task_date));
+  const todayQuestions = myQuestions.filter(item => localDateKey(new Date(item.submitted_at)) === localToday).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
+  const previousQuestions = myQuestions.filter(item => localDateKey(new Date(item.submitted_at)) !== localToday).sort((a, b) => b.submitted_at.localeCompare(a.submitted_at));
+  const groupQuestionThreads = entries => {
+    const grouped = new Map();
+    entries.forEach(item => {
+      const date = localDateKey(new Date(item.submitted_at));
+      if (!grouped.has(date)) grouped.set(date, []);
+      grouped.get(date).push(item);
+    });
+    return [...grouped.entries()]
+      .sort(([dateA], [dateB]) => dateB.localeCompare(dateA))
+      .map(([date, items]) => ({ date, items: items.sort((a, b) => a.submitted_at.localeCompare(b.submitted_at)) }));
+  };
+  const todayQuestionThreads = groupQuestionThreads(todayQuestions);
+  const previousQuestionThreads = groupQuestionThreads(previousQuestions);
+  const renderQuestionThreads = threads => threads.map(({ date, items }) =>
+    <article className="response question-day-thread" key={date}>
+      <div className="response-head"><strong>{dateLabel(date)}</strong></div>
+      {items.map(item => <div className="question-entry" key={item.id}>
+        <p>{item.question}</p>
+        {item.reply ? <div className="reply-note"><span className="eyebrow">REPLY FROM SECRET SANTA</span><p>{item.reply}</p></div> : <p className="reply-pending">Waiting for Secret Santa's reply.</p>}
+      </div>)}
+    </article>
+  );
   const completedIds = new Set(myAnswers.map(item => item.task_id));
   const availableTasks = tasks.filter(task => task.task_date <= today).sort((a, b) => a.task_date.localeCompare(b.task_date));
   const todaysTask = availableTasks.find(task => task.task_date === today && !completedIds.has(task.id));
@@ -353,7 +461,7 @@ function App() {
     }]);
     setAnswer("");
     setSelected("");
-    setNotice("Your answer has been tucked safely into the Christmas mailbox. ✨");
+    setNotice("Your answer has been tucked safely into the New Year mailbox. ✨");
   }
   async function submitQuestion(event) {
     event.preventDefault();
@@ -414,7 +522,7 @@ function App() {
       options: draft.task_type === "mcq" ? draft.options.map(x => x.trim()).filter(Boolean) : []
     };
     if (!payload.title || !payload.prompt) return setError("Please add both a title and a question.");
-    if (!payload.task_date || payload.task_date < today || payload.task_date > CHRISTMAS) return setError("Choose a date from today through Christmas Day.");
+    if (!payload.task_date || payload.task_date < today || payload.task_date > NEW_YEAR) return setError("Choose a date from today through New Year's Day.");
     if (payload.task_type === "mcq" && payload.options.length < 2) return setError("Add at least two answer choices.");
     if (editing) {
       const { data, error: saveError } = await supabase
@@ -473,10 +581,10 @@ function App() {
     setNotice("Starter tasks have been restored and previous submissions cleared.");
   }
 
-  if (!user) return <><Atmosphere /><main className="auth-shell"><Brand /><section className="auth-card">
-    <div className="eyebrow"><Sparkles size={14} /> A PRIVATE CHRISTMAS EXPERIENCE</div>
+  if (!user) return <><Atmosphere /><main className="auth-shell new-year-theme"><Brand /><section className="auth-card">
+    <div className="eyebrow"><Sparkles size={14} /> A PRIVATE NEW YEAR EXPERIENCE</div>
     <h1>A little mystery,<br /><em>just for you.</em></h1>
-    <p className="muted">One thoughtful question. One tiny adventure. A new surprise every day until Christmas.</p>
+    <p className="muted">One thoughtful question. One tiny adventure. A new surprise every day through New Year's Day.</p>
     <div className="role-switch" aria-label="Choose login role">
       <button className={role === "participant" ? "active" : ""} onClick={() => { setRole("participant"); setError(""); }}>Likhitha</button>
       <button className={role === "admin" ? "active" : ""} onClick={() => { setRole("admin"); setError(""); }}>Secret Santa</button>
@@ -489,9 +597,9 @@ function App() {
     {error && <p className="error">{error}</p>}
     <div className="auth-foot"><LockKeyhole size={13} /> Sign-in secured by Supabase.</div>
     <p className="login-audit-disclosure">Likhitha's login time and broad browser/OS category are recorded and visible to the admin.</p>
-  </section><footer>MADE OF MOMENTS & QUIET JOY</footer></main></>;
+  </section><footer>MADE OF MOMENTS & NEW BEGINNINGS</footer></main></>;
 
-  return <><Atmosphere /><div className="app">
+  return <><Atmosphere /><div className="app new-year-theme">
     <header className="topbar"><Brand /><div className="top-actions"><span className="signed">{isAdmin ? "SECRET SANTA WORKSHOP" : ""}</span>{isAdmin && <div className="notification-wrap">
       <button className="icon-btn notification-trigger" type="button" aria-label={unreadLoginCount ? `Login notifications, ${unreadLoginCount} unread` : "Login notifications"} aria-expanded={loginNotificationsOpen} aria-controls="login-notifications" onClick={toggleLoginNotifications}>
         <Bell size={17} />{unreadLoginCount > 0 && <span className="notification-badge">{unreadLoginCount}</span>}
@@ -505,22 +613,23 @@ function App() {
       </div>}
     </div>}<span className="user-chip">{user.name}</span><button className="icon-btn" onClick={signOut} title="Sign out"><LogOut size={17} /></button></div></header>
     <main className="main-content">
-      <div className="hero"><div className="hero-copy"><div className="eyebrow"><Snowflake size={14} /> DECEMBER 2026 · A SEASON OF SURPRISES</div><h1>{isAdmin ? "The Christmas control room." : <>Hello, {user.name}😄<em>.</em></>}</h1><p>{isAdmin ? "Create little moments, one day at a time." : "A little something is waiting for you..."}</p></div><div className="countdown"><span>THE COUNTDOWN</span><strong>{daysUntilChristmas()}</strong><small>DAYS OF SECRET SMILES</small><div className="count-spark">✦</div></div></div>
+      <div className="hero"><div className="hero-copy"><div className="eyebrow"><Sparkles size={14} /> THE YEAR-END EDITION · A SEASON OF NEW BEGINNINGS</div><h1>{isAdmin ? "The New Year control room." : <>Hello, {user.name}😄<em>.</em></>}</h1><p>{isAdmin ? "Create little moments, one day at a time." : "A little something is waiting for you..."}</p></div><div className="hero-media-wrap"><div className="countdown hero-media"><video key={activeMedia} src={`/media/${activeMedia}`} autoPlay loop muted playsInline onError={() => setActiveMedia(current => current === DEFAULT_MEDIA ? current : DEFAULT_MEDIA)} /></div><svg className="hero-media-text" viewBox="0 0 280 220" aria-hidden="true"><defs><path id="heroCircleTextPath" d="M 140 210 A 130 100 0 1 1 140 10 A 130 100 0 1 1 140 210" /></defs><text><textPath href="#heroCircleTextPath" startOffset="50%" textAnchor="middle">A little magic, a new year, best friends.</textPath></text></svg></div></div>
       {notice && <div className="notice"><CheckCircle2 size={17} />{notice}<button onClick={() => setNotice("")}>×</button></div>}
       {error && <div className="error-banner">{error}<button onClick={() => setError("")}>×</button></div>}
-      {dataLoading && <div className="notice"><Clock3 size={16} />Loading your Christmas data…</div>}
+      {dataLoading && <div className="notice"><Clock3 size={16} />Loading your New Year surprises…</div>}
       {isAdmin ? <section className="admin-layout">
         <div className="panel editor">
           <div className="panel-heading"><div><span className="eyebrow">YOUR WORKSHOP</span><h2>{editing ? "Edit a task" : "Create a daily task"}</h2></div><div className="round-icon"><WandSparkles size={19} /></div></div>
           <form className="stack" onSubmit={saveTask}>
             <label>Task title<input value={draft.title} onChange={e => setDraft({ ...draft, title: e.target.value })} placeholder="e.g. A little trip down memory lane" required /></label>
             <label>Question or prompt<textarea rows="4" value={draft.prompt} onChange={e => setDraft({ ...draft, prompt: e.target.value })} placeholder="What is one childhood memory that still makes you smile?" required /></label>
-            <div className="two-col"><label>Unlock date<input type="date" min={today} max={CHRISTMAS} value={draft.task_date} onChange={e => setDraft({ ...draft, task_date: e.target.value })} required /></label><label>Answer type<select value={draft.task_type} onChange={e => setDraft({ ...draft, task_type: e.target.value })}><option value="text">Written answer</option><option value="mcq">Multiple choice</option></select></label></div>
+            <div className="two-col"><label>Unlock date<input type="date" min={today} max={NEW_YEAR} value={draft.task_date} onChange={e => setDraft({ ...draft, task_date: e.target.value })} required /></label><label>Answer type<select value={draft.task_type} onChange={e => setDraft({ ...draft, task_type: e.target.value })}><option value="text">Written answer</option><option value="mcq">Multiple choice</option></select></label></div>
             {draft.task_type === "mcq" && <div className="options-editor"><label>Answer choices</label>{draft.options.map((option, index) => <input key={index} value={option} onChange={e => setDraft({ ...draft, options: draft.options.map((item, i) => i === index ? e.target.value : item) })} placeholder={`Option ${String.fromCharCode(65 + index)}`} />)}</div>}
             <div className="form-actions"><button className="primary" type="submit"><Plus size={16} />{editing ? "Save changes" : "Schedule this task"}</button>{editing && <button type="button" className="secondary" onClick={resetDraft}>Cancel</button>}</div>
           </form>
+          <div className="stack"><label htmlFor="hero-media-preset">Hero video preset<select id="hero-media-preset" value={activeMedia} onChange={event => setActiveMedia(event.target.value)}>{MEDIA_PRESETS.map(preset => <option key={preset.file} value={preset.file} disabled={preset.disabled}>{preset.label}</option>)}</select></label></div>
         </div>
-        <div className="panel"><div className="panel-heading"><div><span className="eyebrow">THE DAILY JOURNEY</span><h2>Scheduled tasks</h2></div><span className="count-pill">{tasks.length} total</span></div>
+        <div className="panel"><div className="panel-heading"><div><span className="eyebrow">THE NEW YEAR JOURNEY</span><h2>Scheduled tasks</h2></div><span className="count-pill">{tasks.length} total</span></div>
           <div className="task-list">{tasks.map(task => <article className="task-row" key={task.id}><div className="date-tile"><b>{new Date(`${task.task_date}T12:00:00`).getDate()}</b><span>{new Date(`${task.task_date}T12:00:00`).toLocaleDateString("en", { month: "short" })}</span></div><div className="task-info"><strong>{task.title}</strong><p>{task.task_type === "mcq" ? "Multiple choice" : "Written response"} · {dateLabel(task.task_date)}</p></div><span className={`status ${task.task_date <= today ? "live" : "queued"}`}>{task.task_date <= today ? "Unlocked" : "Scheduled"}</span><button className="tiny-btn" onClick={() => editTask(task)} title="Edit task"><Pencil size={14} /></button><button className="tiny-btn danger" onClick={() => deleteTask(task.id)} title="Delete task"><Trash2 size={15} /></button></article>)}{!tasks.length && <div className="empty">Your first little surprise is waiting to be created.</div>}</div>
           <button className="reset-link" onClick={clearDemoData}><RotateCcw size={13} /> Reset all challenge data</button>
         </div>
@@ -532,16 +641,31 @@ function App() {
           {questionsExpanded && <div className="question-queue" id="question-queue">{questions.length ? [...questions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="question-entry" key={item.id}><div className="response-head"><strong>{item.participant}</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span><button className="tiny-btn danger response-delete" type="button" title="Delete question" aria-label="Delete question" onClick={() => deleteQuestion(item.id)}><Trash2 size={14} /></button></div><p>{item.question}</p><form className="reply-form" onSubmit={event => saveQuestionReply(event, item.id)}><label htmlFor={`reply-${item.id}`}>Your reply<textarea id={`reply-${item.id}`} rows="2" value={replyDrafts[item.id] ?? item.reply ?? ""} onChange={event => setReplyDrafts(prev => ({ ...prev, [item.id]: event.target.value }))} placeholder="Write a reply to Likhitha…" required /></label><button className="secondary" type="submit" disabled={!(replyDrafts[item.id] ?? item.reply ?? "").trim()}><Send size={14} />{item.reply ? "Update reply" : "Send reply"}</button></form></article>) : <div className="empty">Questions Likhitha sends you will appear here.</div>}</div>}
         </div>
       </section> : <section className="participant-layout">
-        {todaysTask ? <div className="daily-card"><div className="daily-top"><span className="eyebrow"><Sparkles size={14} /> YOUR TASK FOR TODAY</span><span className="date-chip"><CalendarDays size={13} />{dateLabel(today)}</span></div><div className="daily-content"><div className="daily-ornament">✦</div><h2>{todaysTask.title}</h2><p className="question">{todaysTask.prompt}</p><form onSubmit={submitAnswer} className="answer-form">{todaysTask.task_type === "mcq" ? <div className="choice-list">{todaysTask.options.map((option, index) => <label className={`choice ${selected === option ? "chosen" : ""}`} key={`${option}-${index}`}><input type="radio" name="choice" value={option} checked={selected === option} onChange={() => setSelected(option)} /><span className="choice-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span></label>)}</div> : <textarea rows="5" value={answer} onChange={e => setAnswer(e.target.value)} placeholder="No rush. We'd love to hear your answer…" />}<button className="primary submit" type="submit" disabled={!(todaysTask.task_type === "mcq" ? selected : answer.trim())}>Send my answer <Send size={15} /></button></form><p className="privacy-note"><LockKeyhole size={12} /> Your answer is stored securely with your account.</p></div></div> : <div className="waiting-card"><div className="gift-glow"><Gift size={34} /></div><h2>{completedIds.size >= availableTasks.length && availableTasks.length ? "Today's little moment is complete." : "The next little secret is on its way."}</h2><p>{completedIds.size >= availableTasks.length && availableTasks.length ? "You've collected every available moment. Keep an eye out for the next one." : "You've answered the secret question! Stay tuned for another one to uncover."}</p>{nextTask && <span className="next-date"><Clock3 size={14} /> Next surprise · {dateLabel(nextTask.task_date)}</span>}</div>}
-        <div className="history"><div className="section-heading"><div><span className="eyebrow">LITTLE MOMENTS, KEPT</span><h2>Your journey so far</h2></div><Heart size={20} /></div>{myAnswers.length ? [...myAnswers].sort((a, b) => b.task_date.localeCompare(a.task_date)).map(item => <article className="history-item" key={item.id}><div className="history-check"><CheckCircle2 size={17} /></div><div><strong>{item.title}</strong><p>{item.answer}</p><span>{dateLabel(item.task_date)}</span></div></article>) : <p className="muted">Your story starts with the first answer.</p>}</div>
+        <div className="progress-card"><div className="progress-top"><span>YOUR NEW YEAR JOURNEY</span><strong>{progress}%</strong></div><div className="progress-track"><i style={{ width: `${progress}%` }} /></div><div className="progress-bottom"><span><Sparkles size={12} />{myAnswers.length} of {tasks.length} little moments uncovered</span><span>{tasks.length ? "Every answer adds a little sparkle." : "Your story starts with the first surprise."}</span></div></div>
+        {today >= NEW_YEAR && showNewYearNote && <section className="new-year-note" aria-labelledby="new-year-note-title"><button className="new-year-note-close" type="button" aria-label="Dismiss New Year message" onClick={() => setShowNewYearNote(false)}>×</button><PartyPopper size={32} /><span className="eyebrow">A BRAND NEW CHAPTER</span><h2 id="new-year-note-title">Happy New Year, {PARTICIPANT_NAME}!</h2><p>Every little question was a way to know you a little better. Here's to more moments, more surprises, and a wonderful year ahead.</p><span className="reveal-signoff">Your Secret Santa</span></section>}
+        {todaysTask ? <div className="daily-card"><div className="daily-top"><span className="eyebrow"><Sparkles size={14} /> YOUR LITTLE MOMENT FOR TODAY</span><span className="date-chip"><CalendarDays size={13} />{dateLabel(today)}</span></div><div className="daily-content"><div className="daily-ornament">✦</div><h2>{todaysTask.title}</h2><p className="question">{todaysTask.prompt}</p><form onSubmit={submitAnswer} className="answer-form">{todaysTask.task_type === "mcq" ? <div className="choice-list">{todaysTask.options.map((option, index) => <label className={`choice ${selected === option ? "chosen" : ""}`} key={`${option}-${index}`}><input type="radio" name="choice" value={option} checked={selected === option} onChange={() => setSelected(option)} /><span className="choice-letter">{String.fromCharCode(65 + index)}</span><span>{option}</span></label>)}</div> : <textarea rows="5" value={answer} onChange={e => setAnswer(e.target.value)} placeholder="No rush. We'd love to hear your answer…" />}<button className="primary submit" type="submit" disabled={!(todaysTask.task_type === "mcq" ? selected : answer.trim())}>Send my answer <Send size={15} /></button></form><p className="privacy-note"><LockKeyhole size={12} /> Your answer is stored securely with your account.</p></div></div> : <div className="waiting-card"><div className="gift-glow"><Gift size={34} /></div><h2>{completedIds.size >= availableTasks.length && availableTasks.length ? "Today's little moment is complete." : "The next little secret is on its way."}</h2><p>{completedIds.size >= availableTasks.length && availableTasks.length ? "You've collected every available moment. Keep an eye out for the next one." : "You've answered the secret question! Stay tuned for another one to uncover."}</p>{nextTask && <span className="next-date"><Clock3 size={14} /> Next surprise · {dateLabel(nextTask.task_date)}</span>}</div>}
+        <div className="history"><div className="section-heading"><div><span className="eyebrow">LITTLE MOMENTS, KEPT</span><h2>Your journey so far</h2></div><Heart size={20} /></div>
+          {todayAnswers.length ? todayAnswers.map(item => <article className="history-item" key={item.id}><div className="history-check"><CheckCircle2 size={17} /></div><div><strong>{item.title}</strong><p>{item.answer}</p><span>{dateLabel(item.task_date)}</span></div></article>) : <p className="muted">No entries for today yet.</p>}
+          {previousAnswers.length > 0 && <>
+            <button className="queue-toggle" type="button" aria-expanded={showPreviousMoments} aria-controls="previous-moments" onClick={() => setShowPreviousMoments(value => !value)}>{showPreviousMoments ? "Hide previous moments" : `Show previous moments (${previousAnswers.length})`}<ChevronDown className={showPreviousMoments ? "expanded" : ""} size={16} /></button>
+            <div id="previous-moments" aria-hidden={!showPreviousMoments} style={{ display: "grid", gridTemplateRows: showPreviousMoments ? "1fr" : "0fr", opacity: showPreviousMoments ? 1 : 0, transition: "grid-template-rows 250ms ease, opacity 250ms ease" }}>
+              <div style={{ minHeight: 0, overflow: "hidden" }}>{previousAnswers.map(item => <article className="history-item" key={item.id}><div className="history-check"><CheckCircle2 size={17} /></div><div><strong>{item.title}</strong><p>{item.answer}</p><span>{dateLabel(item.task_date)}</span></div></article>)}</div>
+            </div>
+          </>}
+        </div>
         <div className="panel ask-panel"><div className="panel-heading"><div><span className="eyebrow">YOUR TURN TO ASK</span><h2>Curious about me?</h2></div><div className="round-icon"><MessageCircleHeart size={19} /></div></div><p className="muted">Is there something you'd like to know about me? Send your question to Secret Santa.</p><form className="stack" onSubmit={submitQuestion}><label>Your question<textarea rows="3" value={question} onChange={event => setQuestion(event.target.value)} placeholder="Ask me anything…" required /></label><button className="primary" type="submit" disabled={!question.trim()}><Send size={15} /> Send a question</button></form></div>
         <div className="panel responses"><div className="panel-heading"><div><span className="eyebrow">YOUR QUESTIONS</span><h2>Questions & replies</h2></div><span className="count-pill">{myQuestions.length} sent</span></div>
-          {myQuestions.length ? [...myQuestions].sort((a, b) => b.submitted_at.localeCompare(a.submitted_at)).map(item => <article className="response participant-question" key={item.id}><div className="response-head"><strong>Your question</strong><span>{new Date(item.submitted_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span></div><p>{item.question}</p>{item.reply ? <div className="reply-note"><span className="eyebrow">REPLY FROM SECRET SANTA</span><p>{item.reply}</p>{item.replied_at && <span className="reply-date">{new Date(item.replied_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}</span>}</div> : <p className="reply-pending">Waiting for Secret Santa's reply.</p>}</article>) : <div className="empty">Your questions and replies will appear here.</div>}
+          {todayQuestionThreads.length ? renderQuestionThreads(todayQuestionThreads) : <div className="empty">No entries for today yet.</div>}
+          {previousQuestions.length > 0 && <>
+            <button className="queue-toggle" type="button" aria-expanded={showPreviousQuestions} aria-controls="previous-questions" onClick={() => setShowPreviousQuestions(value => !value)}>{showPreviousQuestions ? "Hide previous questions" : `Show previous questions (${previousQuestions.length})`}<ChevronDown className={showPreviousQuestions ? "expanded" : ""} size={16} /></button>
+            <div id="previous-questions" aria-hidden={!showPreviousQuestions} style={{ display: "grid", gridTemplateRows: showPreviousQuestions ? "1fr" : "0fr", opacity: showPreviousQuestions ? 1 : 0, transition: "grid-template-rows 250ms ease, opacity 250ms ease" }}>
+              <div style={{ minHeight: 0, overflow: "hidden" }}>{renderQuestionThreads(previousQuestionThreads)}</div>
+            </div>
+          </>}
         </div>
       </section>}
-      <footer className="app-footer"><span>✦ MADE FOR A LITTLE SUSPENSE ✦</span></footer>
+      <footer className="app-footer"><span>✦ MADE FOR A LITTLE NEW YEAR MAGIC ✦</span></footer>
     </main>
-    {today >= CHRISTMAS && <div className="reveal-overlay"><div className="reveal-card"><div className="reveal-stars">✦　✧　✦</div><PartyPopper size={38} /><span className="eyebrow">THE FINAL CHRISTMAS SURPRISE</span><h1>Merry Christmas,<br /><em>Likhitha.</em></h1><p>Every little question was a way to know you a little better. And now, the mystery has a face…</p><div className="reveal-signoff">Your Secret Santa 🎄</div><div className="reveal-stars">✧　✦　✧</div></div></div>}
-  </div></>;
+  </div>{syncLoaderVisible && <SyncLoadingOverlay fading={syncLoaderFading} onVideoError={() => dismissSyncLoader(true)} />}</>;
 }
 export default App;

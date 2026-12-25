@@ -1,18 +1,18 @@
-# Christmas Charisma Challenge
+# New Year Charisma Challenge
 
-A Christmas question challenge built with React, Vite, Supabase Auth and Supabase Postgres.
+A New Year question challenge built with React, Vite, Supabase Auth and Supabase Postgres.
 
 ## Features
 
 - Separate Admin / Secret Santa and Participant experiences
 - Supabase email/password authentication with profile-based roles
 - Create, edit and delete daily written or multiple-choice tasks
-- Schedule tasks from the current date through December 25, 2026
+- Schedule tasks from the current date through January 1, 2027
 - Participant daily task unlock, answer submission, progress and answer history
 - Admin response inbox and replies to participant questions
 - Participant question history with admin replies
 - Disclosed participant login audit notifications for admins (latest five, real-time)
-- Christmas countdown, gentle falling snowflakes and Christmas Day reveal
+- New Year countdown, falling celebratory sparkles, journey progress and a dismissible New Year message
 - Responsive layout for desktop, tablet and mobile
 - Tasks, answers and participant questions persist in Supabase
 
@@ -91,6 +91,6 @@ christmas-charisma-challenge/
 ## Customize
 
 - Set account display names in Supabase Auth user metadata or `public.profiles`.
-- Change the Christmas date in `CHRISTMAS`.
+- Change the New Year end date in `NEW_YEAR`.
 - Edit the starter questions in `starterTasks`.
 - Update the visual theme in `src/styles.css`.
